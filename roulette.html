@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>担当曜日ルーレット</title>
+
+<style>
+body{
+    font-family:sans-serif;
+    background:#f0f2f5;
+    margin:0;
+    padding:15px;
+    text-align:center;
+    color:#333;
+}
+
+.container{
+    max-width:420px;
+    margin:0 auto;
+    background:white;
+    padding:20px 15px;
+    border-radius:15px;
+    box-shadow:0 4px 10px rgba(0,0,0,0.1);
+}
+
+h2{ margin-bottom:5px; }
+
+.sub{
+    color:#666;
+    font-size:14px;
+    margin-bottom:20px;
+}
+
+.setup-area{
+    background:#fafafa;
+    border:1px dashed #bbb;
+    border-radius:10px;
+    padding:15px;
+    text-align:left;
+    margin-bottom:20px;
+}
+
+.input-group{ margin-bottom:12px; }
+
+.input-group label{
+    display:block;
+    font-size:13px;
+    margin-bottom:5px;
+    font-weight:bold;
+}
+
+.input-group input{
+    width:100%;
+    padding:10px;
+    border:1px solid #ccc;
+    border-radius:8px;
+    font-size:15px;
+}
+
+button{
+    width:100%;
+    border:none;
+    border-radius:10px;
+    padding:12px;
+    font-size:16px;
+    font-weight:bold;
+    margin-top:10px;
+    cursor:pointer;
+}
+
+.save-btn{ background:#28a745; color:white; }
+.spin-btn{ background:#007aff; color:white; }
+.reset-btn{ background:#dc3545; color:white; }
+
+.spin-btn:disabled{ background:#ccc; }
+
+.calendar-box{
+    border:2px solid #007aff;
+    border-radius:10px;
+    overflow:hidden;
+    margin-bottom:20px;
+}
+
+.calendar-title{
+    background:#007aff;
+    color:white;
+    padding:10px;
+    font-weight:bold;
+}
+
+.calendar-table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+.calendar-table th,
+.calendar-table td{
+    border:1px solid #ddd;
+    padding:12px 5px;
+    font-size:15px;
+}
+
+.calendar-table th{
+    background:#f7f7f7;
+}
+
+#target-user{
+    font-size:18px;
+    font-weight:bold;
+    margin-bottom:10px;
+}
+
+#result{
+    font-size:38px;
+    font-weight:bold;
+    color:#007aff;
+    height:50px;
+    margin-bottom:15px;
+}
+
+.info-box{
+    background:#e3f2fd;
+    color:#0d47a1;
+    padding:10px;
+    border-radius:8px;
+    font-size:13px;
+    margin-bottom:15px;
+    text-align:left;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>担当曜日ルーレット</h2>
+<div class="sub">（月〜木）</div>
+
+<div class="setup-area">
+
+<h3>メンバー設定</h3>
+
+<div class="input-group">
+<label>メンバー①</label>
+<input type="text" id="m1">
+</div>
+
+<div class="input-group">
+<label>メンバー②</label>
+<input type="text" id="m2">
+</div>
+
+<div class="input-group">
+<label>メンバー③</label>
+<input type="text" id="m3">
+</div>
+
+<button class="save-btn" onclick="saveMembers()">保存</button>
+
+</div>
+
+<div class="calendar-box">
+
+<div class="calendar-title">今週の担当</div>
+
+<table class="calendar-table">
+<tr>
+<th>月</th><th>火</th><th>水</th><th>木</th>
+</tr>
+<tr>
+<td id="cal-mon">ー</td>
+<td id="cal-tue">ー</td>
+<td id="cal-wed">ー</td>
+<td id="cal-thu">ー</td>
+</tr>
+</table>
+
+</div>
+
+<div id="info-box" class="info-box"></div>
+
+<div id="target-user">準備中...</div>
+<div id="result">？？？</div>
+
+<button id="spin-btn" class="spin-btn" onclick="spinWheel()">ルーレット</button>
+<button class="reset-btn" onclick="resetAll()">リセット</button>
+
+</div>
+
+<script>
+
+let members = [];
+let currentStep = 0;
+let isSpinning = false;
+
+const m1 = document.getElementById("m1");
+const m2 = document.getElementById("m2");
+const m3 = document.getElementById("m3");
+
+const infoBox = document.getElementById("info-box");
+const targetUser = document.getElementById("target-user");
+const result = document.getElementById("result");
+const spinBtn = document.getElementById("spin-btn");
+
+const dayMap = {
+    "月曜日":"cal-mon",
+    "火曜日":"cal-tue",
+    "水曜日":"cal-wed",
+    "木曜日":"cal-thu"
+};
+
+window.onload = function(){
+    loadMembers();
+    loadState();
+    rebuildMembers();
+    updateUI();
+};
+
+/* =========================
+   メンバー保存
+========================= */
+function saveMembers(){
+
+    localStorage.setItem("m1", m1.value || "A");
+    localStorage.setItem("m2", m2.value || "B");
+    localStorage.setItem("m3", m3.value || "C");
+
+    rebuildMembers();
+    updateUI();
+
+    alert("保存しました");
+}
+
+function loadMembers(){
+    m1.value = localStorage.getItem("m1") || "";
+    m2.value = localStorage.getItem("m2") || "";
+    m3.value = localStorage.getItem("m3") || "";
+}
+
+/* =========================
+   前週データ取得
+========================= */
+function getLastWeek(){
+    return JSON.parse(localStorage.getItem("lastWeek")) || {};
+}
+
+/* =========================
+   2回担当ローテーション＋週補正
+========================= */
+function rebuildMembers(){
+
+    const users = [
+        localStorage.getItem("m1") || "A",
+        localStorage.getItem("m2") || "B",
+        localStorage.getItem("m3") || "C"
+    ];
+
+    let index = parseInt(localStorage.getItem("currentIndex2x"));
+    if(isNaN(index)) index = 0;
+
+    const current2x = users[index % users.length];
+    const others = users.filter(u => u !== current2x);
+
+    let weekPlan = [
+        current2x,
+        others[0],
+        current2x,
+        others[1]
+    ];
+
+    // ★前週と同じ曜日担当を軽く回避
+    const lastWeek = getLastWeek();
+    const days = ["月曜日","火曜日","水曜日","木曜日"];
+
+    for(let i=0;i<4;i++){
+
+        const day = days[i];
+        const user = weekPlan[i];
+
+        if(lastWeek[day] === user){
+
+            // swapで軽く回避（完全破壊しない）
+            const swapIndex = (i === 0 ? 1 : 0);
+            [weekPlan[i], weekPlan[swapIndex]] =
+            [weekPlan[swapIndex], weekPlan[i]];
+        }
+    }
+
+    members = weekPlan;
+
+    localStorage.setItem("members", JSON.stringify(members));
+    localStorage.setItem("current2x", current2x);
+
+    infoBox.innerHTML =
+        `2回担当：${current2x}<br>1回担当：${others.join("・")}`;
+}
+
+/* =========================
+   ルーレット
+========================= */
+function spinWheel(){
+
+    if(isSpinning) return;
+    if(currentStep >= 4) return;
+
+    isSpinning = true;
+    spinBtn.disabled = true;
+
+    let c = 0;
+
+    const t = setInterval(()=>{
+
+        result.innerText =
+            ["月","火","水","木"][Math.floor(Math.random()*4)];
+
+        c++;
+
+        if(c > 15){
+
+            clearInterval(t);
+
+            const day = ["月曜日","火曜日","水曜日","木曜日"][currentStep];
+
+            document.getElementById(dayMap[day]).innerText =
+                members[currentStep];
+
+            currentStep++;
+
+            localStorage.setItem("step", currentStep);
+
+            updateUI();
+
+            isSpinning = false;
+
+            if(currentStep < 4){
+                spinBtn.disabled = false;
+            }
+        }
+
+    },100);
+}
+
+/* =========================
+   UI更新
+========================= */
+function updateUI(){
+
+    targetUser.innerText =
+        currentStep < 4
+        ? `次：${members[currentStep]}`
+        : "完了";
+}
+
+/* =========================
+   状態読み込み
+========================= */
+function loadState(){
+
+    currentStep =
+        parseInt(localStorage.getItem("step")) || 0;
+
+    members = JSON.parse(localStorage.getItem("members")) || [];
+}
+
+/* =========================
+   リセット（週更新）
+========================= */
+function resetAll(){
+
+    if(!confirm("リセットする？")) return;
+
+    const days = ["月曜日","火曜日","水曜日","木曜日"];
+    const lastWeek = {};
+
+    for(let i=0;i<4;i++){
+        lastWeek[days[i]] = members[i];
+    }
+
+    localStorage.setItem("lastWeek", JSON.stringify(lastWeek));
+
+    let index = parseInt(localStorage.getItem("currentIndex2x"));
+    if(isNaN(index)) index = 0;
+
+    index = (index + 1) % 3;
+    localStorage.setItem("currentIndex2x", index);
+
+    localStorage.removeItem("step");
+    localStorage.removeItem("members");
+
+    location.reload();
+}
+
+</script>
+
+</body>
+</html>
